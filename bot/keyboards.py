@@ -86,11 +86,11 @@ def skip_cancel_kb() -> ReplyKeyboardMarkup:
 
 def main_menu(is_admin: bool, is_super: bool) -> ReplyKeyboardMarkup:
     if is_super:
-        return _kb([[T.BTN_GROUPS, T.BTN_CREATE_GROUP],
-                    [T.BTN_ADMINS, T.BTN_ACTIVITY],
-                    [T.BTN_APPEALS, T.BTN_PROFILE]])
+        return _kb([[T.BTN_GROUPS, T.BTN_UPCOMING],
+                    [T.BTN_CREATE_GROUP, T.BTN_ADMINS],
+                    [T.BTN_APPEALS, T.BTN_ACTIVITY], [T.BTN_PROFILE]])
     if is_admin:
-        return _kb([[T.BTN_GROUPS, T.BTN_APPEALS], [T.BTN_PROFILE]])
+        return _kb([[T.BTN_GROUPS, T.BTN_UPCOMING], [T.BTN_APPEALS, T.BTN_PROFILE]])
     return _kb([[T.BTN_TESTS, T.BTN_RATING], [T.BTN_ATTEND, T.BTN_RECORDINGS],
                 [T.BTN_JOIN, T.BTN_MY_GROUPS], [T.BTN_PROFILE]])
 
@@ -156,13 +156,24 @@ def confirm_kick_kb(group_id: int, user_id: int) -> InlineKeyboardMarkup:
                    ("Yo'q", GroupCb(action="members", group_id=group_id))], 2)
 
 
-STATUS_ICON = {"draft": "📄", "queued": "⏳", "published": "🟢", "closed": "✅"}
+STATUS_ICON = {"draft": "📄", "scheduled": "⏰", "queued": "⏳", "published": "🟢", "closed": "✅"}
 
 
 def tests_kb(group_id: int, tests) -> InlineKeyboardMarkup:
     items = [("➕ Yangi test", GroupCb(action="newtest", group_id=group_id))]
     items += [(f"{STATUS_ICON[t.status]} {t.title}", TestCb(action="open", test_id=t.id)) for t in tests]
     items.append((BACK, GroupCb(action="open", group_id=group_id)))
+    return _build(items)
+
+
+class UpcomingCb(CallbackData, prefix="up"):
+    action: str  # list | delall | delall_ok
+
+
+def upcoming_kb(tests) -> InlineKeyboardMarkup:
+    items = [(f"{STATUS_ICON[t.status]} {t.title}", TestCb(action="open", test_id=t.id)) for t in tests[:40]]
+    if tests:
+        items.append((f"🗑 Hammasini o'chirish ({len(tests)})", UpcomingCb(action="delall")))
     return _build(items)
 
 
@@ -208,9 +219,9 @@ def confirm_kb(yes: tuple[str, CallbackData], no: tuple[str, CallbackData]) -> I
 
 
 def answer_kb(test_id: int) -> InlineKeyboardMarkup:
-    markup = _build([("✍️ Javob yuborish", TestCb(action="answer", test_id=test_id))])
+    markup = _build([("✍️ Javoblarni yozish", TestCb(action="answer", test_id=test_id))])
     if WEBAPP_URL:
-        markup.inline_keyboard.insert(0, [InlineKeyboardButton(
+        markup.inline_keyboard.append([InlineKeyboardButton(
             text="📱 Varaqada belgilash", web_app=WebAppInfo(url=f"{WEBAPP_URL}/#/test/{test_id}"))])
     return markup
 

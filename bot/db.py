@@ -581,6 +581,23 @@ class Database:
         values = [to_db(v) if isinstance(v, datetime) else v for v in fields.values()]
         await self._exec(f"UPDATE tests SET {sets} WHERE id = ?", (*values, test_id))
 
+    async def upcoming_tests(self, admin_id: int | None = None) -> list[Test]:
+        """Rejalashtirilgan va navbatdagi testlar (bosh admin — hammasi, nazoratchi — o'z guruhlari)."""
+        cols = ", ".join("t." + c.strip() for c in _TEST_COLS.split(","))
+        where, args = "t.status IN ('scheduled','queued')", ()
+        if admin_id is not None:
+            where += " AND t.group_id IN (SELECT group_id FROM group_admins WHERE admin_id = ?)"
+            args = (admin_id,)
+        rows = await self._all(f"SELECT {cols} FROM tests t WHERE {where} "
+                               "ORDER BY t.status DESC, COALESCE(t.publish_at, t.queued_at), t.id", args)
+        return [_test(r) for r in rows]
+
+    async def delete_upcoming(self, admin_id: int | None = None) -> int:
+        tests = await self.upcoming_tests(admin_id)
+        for t in tests:
+            await self.delete_test(t.id)
+        return len(tests)
+
     async def delete_test(self, test_id: int) -> None:
         await self._exec("DELETE FROM tests WHERE id = ? AND status IN ('draft','queued','scheduled')", (test_id,))
 

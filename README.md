@@ -62,6 +62,17 @@ bot avtomatik tekshiradi, tanga beradi va reyting tuzadi.
   Nazoratchi qo'lda belgilasa yoki belgini olsa, farq avtomatik to'g'rilanadi; dars o'chirilsa, uning tangalari ham o'chadi.
   `COINS_PER_LESSON`, `PENALTY_MISSED_LESSON` bilan o'zgartiriladi.
 
+## Rejalashtirilgan testlar
+
+- Nazoratchi va bosh admin: menyudagi «🗓 Rejalashtirilgan» (Mini App: bosh sahifadagi «🗓 Rejalashtirilgan» bo'limi) —
+  barcha guruhlardagi rejalashtirilgan va navbatdagi testlar, nashr vaqti bilan; «🗑 Hammasini o'chirish» tugmasi bor.
+
+## Javob kiritish
+
+- Botda: «✍️ Javoblarni yozish» yoki shunchaki chatga yozish — <code>abcdabcd...</code> yoki <code>1a 2b 3c</code>
+  (javobsiz savol: <code>x</code>). Bir nechta faol test bo'lsa — <code>kod*abcd...</code>.
+- Mini App varaqasida ham yozish maydoni bor: yozilgan javoblar varaqani avtomatik to'ldiradi.
+
 ## Tanga va reyting
 
 - Har bir to'g'ri javob: **+1**, topshirmaslik: **−5**; jonli dars: qatnashish **+10**, qoldirish **0** (`.env` da o'zgartiriladi).

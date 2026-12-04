@@ -27,6 +27,11 @@ async def main() -> None:
     if fixed:
         logging.getLogger(__name__).info("Jonli dars tangalari yangi qoidaga moslandi: %s ta yozuv", fixed)
 
+    if not await db.get_setting("cleanup_upcoming_2026_12"):
+        removed = await db.delete_upcoming()
+        await db.set_setting("cleanup_upcoming_2026_12", str(removed))
+        logging.getLogger(__name__).info("Rejalashtirilgan/navbatdagi testlar o'chirildi: %s ta", removed)
+
     bot = Bot(config.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     dp = Dispatcher(storage=MemoryStorage())
     mw = ContextMiddleware(db, config)

@@ -92,7 +92,8 @@ def announce_text(test: Test, group: Group, cfg: Config, now: datetime) -> str:
         f"{deadline_line(test, now)}\n\n"
         f"Har bir to'g'ri javob: +{cfg.coins_per_correct} {COIN}\n"
         f"Topshirmaslik: −{cfg.penalty_not_submitted} {COIN}{penalty_when}\n\n"
-        f"⚡️ Tez yuborish — botga bitta xabar: <code>{test.id}*abcd...</code>\n"
+        "✍️ Javoblarni shu chatga yozib yuboring: <code>abcdabcd...</code> yoki <code>1a 2b 3c ...</code>\n"
+        f"Bir nechta faol test bo'lsa — kod bilan: <code>{test.id}*abcd...</code>\n"
         "Javoblar <b>faqat bir marta</b> qabul qilinadi."
     )
 

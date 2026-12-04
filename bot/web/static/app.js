@@ -214,6 +214,29 @@
     return resultView(t);
   }
 
+  // ustoz javobi matndan: "abcd x abcd" (x — javobsiz) yoki "1a 2b 3c"; natija n uzunlikdagi massiv
+  function parseAnswerText(text, n) {
+    const map = { "а": "a", "б": "b", "в": "b", "с": "c", "ц": "c", "д": "d", "х": "x" };
+    const s = String(text || "").toLowerCase().replace(/[абвсцдх]/g, (c) => map[c]);
+    const out = Array(n).fill("-");
+    if (/\d/.test(s)) {
+      const re = /(\d+)\s*[-.):=]?\s*([a-z])/g; let m; let bad = null;
+      while ((m = re.exec(s))) {
+        const i = +m[1];
+        if (i < 1 || i > n) { bad = `Testda ${n} ta savol bor (${i}-savol yo'q)`; continue; }
+        if (!"abcdx".includes(m[2])) { bad = `${i}-savol: faqat A, B, C, D`; continue; }
+        out[i - 1] = m[2] === "x" ? "-" : m[2].toUpperCase();
+      }
+      return { ans: out, err: bad };
+    }
+    const letters = s.replace(/[\s,;.\-_/|]+/g, "");
+    const wrong = letters.replace(/[abcdx]/g, "");
+    letters.replace(/[^abcdx]/g, "").slice(0, n).split("").forEach((c, i) => { out[i] = c === "x" ? "-" : c.toUpperCase(); });
+    const err = wrong ? `Noto'g'ri belgi: ${[...new Set(wrong.toUpperCase())].join(", ")}` 
+      : letters.length > n ? `${letters.length} ta javob yozildi, testda ${n} ta savol` : null;
+    return { ans: out, err };
+  }
+
   function answerSheet(t) {
     const key = `draft:${t.id}`;
     const ans = (store.get(key) || "").padEnd(t.n, "-").slice(0, t.n).split("");
@@ -224,8 +247,13 @@
     render(`
       <div class="card tcard"><div class="top"><div><div class="title">${esc(t.title)}</div>
         <div class="meta">${esc(t.group)} · ${t.n} ta savol</div></div><span id="dl">${deadlineChip(t.deadline_at)}</span></div>
-        <div class="note" style="text-align:left">Har savol uchun bitta javobni belgilang. Qayta bossangiz, belgi olib tashlanadi. Yuborgandan keyin o'zgartirib bo'lmaydi.</div>
       </div>
+      <div class="section"><div class="card">
+        <label class="field" style="margin-bottom:6px"><span>✍️ Javoblarni yozing</span>
+          <textarea class="input" id="atext" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"
+            placeholder="abcdabcd...  yoki  1a 2b 3c ..." style="font-family:ui-monospace,Menlo,monospace;letter-spacing:1px"></textarea></label>
+        <div class="h-sub" id="astat" style="font-size:13px">Ketma-ket yoki raqam bilan yozing — pastdagi varaqa o'zi to'ladi. Javobsiz savol: <b>x</b>.</div>
+      </div></div>
       <div class="section"><div class="sheet">${rows}</div></div>
       <div class="bar-bottom"><div class="inner"><div class="cnt">Belgilandi<br><b id="cnt">0</b> / ${t.n}</div>
         <button class="btn" id="send" style="min-width:150px">Yuborish</button></div></div>`);
@@ -233,6 +261,19 @@
     const cnt = document.getElementById("cnt");
     const upd = () => { cnt.textContent = ans.filter((a) => a !== "-").length; };
     upd();
+    const atext = document.getElementById("atext"), astat = document.getElementById("astat");
+    atext.oninput = () => {
+      const { ans: parsed, err } = parseAnswerText(atext.value, t.n);
+      parsed.forEach((v, i) => { ans[i] = v; });
+      $app.querySelectorAll(".q").forEach((row) => {
+        const i = +row.dataset.q;
+        row.querySelectorAll(".b").forEach((x) => x.classList.toggle("on", x.dataset.o === ans[i]));
+      });
+      store.set(key, ans.join("")); upd();
+      const filled = ans.filter((a) => a !== "-").length;
+      astat.innerHTML = err ? `<span style="color:var(--danger)">⚠️ ${esc(err)}</span>`
+        : atext.value.trim() ? `${filled} / ${t.n} ta javob o'qildi${filled === t.n ? " ✓" : ""}` : "Ketma-ket yoki raqam bilan yozing — pastdagi varaqa o'zi to'ladi. Javobsiz savol: <b>x</b>.";
+    };
     $app.querySelectorAll(".q").forEach((row) => {
       const i = +row.dataset.q;
       row.querySelectorAll(".b").forEach((b) => b.onclick = () => {
@@ -376,7 +417,7 @@
   const keyPreview = (key) => `<div class="keyprev">${key.split("").map((k, i) => `<span>${i + 1}-<b>${k}</b></span>`).join("")}</div>`;
 
   async function adminHome() {
-    const { groups, appeals_open } = await api("/api/admin/groups");
+    const { groups, appeals_open, upcoming = [] } = await api("/api/admin/groups");
     const sup = ME.role === "super";
     const totalActive = groups.reduce((s, g) => s + (g.actives || []).length, 0);
     // guruh kartasi ixcham: faol testlar tafsiloti guruh ichida ko'rsatiladi
@@ -402,7 +443,18 @@
         <div class="mini-stats"><span><b>${groups.length}</b> guruh</span><span><b>${groups.reduce((s, g) => s + g.members, 0)}</b> ustoz</span><span><b>${totalActive}</b> faol test</span></div></div>
       ${appeals_open ? `<button class="warn tap" data-go="/appeals" style="margin-top:14px">📨 ${appeals_open} ta e'tiroz javob kutmoqda ›</button>` : ""}
       <div class="section"><div class="label">Guruhlar</div>${list}</div>
+      ${upcoming.length ? `<div class="section"><div class="label">🗓 Rejalashtirilgan<span>${upcoming.length}</span></div><div class="list">${upcoming.map((t) => `
+        <button class="row" data-go="/t/${t.id}"><div class="grow"><div class="t">${esc(t.title)}</div>
+          <div class="s">${esc(t.group)} · ${t.status === "scheduled" && t.publish_at ? `${fmtDate(t.publish_at)} da chiqadi` : "oldingi test yakunlangach"}</div></div>
+          <span class="chip accent">${t.status === "scheduled" ? "⏰" : "⏳"}</span><span class="chev">›</span></button>`).join("")}</div>
+        <button class="btn line block" id="delUpcoming" style="margin-top:10px">🗑 Hammasini o'chirish (${upcoming.length})</button></div>` : ""}
       <div class="section"><div class="agrid">${actions}</div></div>`);
+    const du = document.getElementById("delUpcoming");
+    if (du) du.onclick = async () => {
+      if (!(await confirmBox(`Barcha ${upcoming.length} ta rejalashtirilgan testni o'chirasizmi? Qaytarib bo'lmaydi.`))) return;
+      try { const r = await post("/api/admin/upcoming/delete"); haptic("ok"); toast(`${r.deleted} ta test o'chirildi`); adminHome().catch(showError); }
+      catch (e) { toast(e.message); }
+    };
   }
 
   async function newGroup() {

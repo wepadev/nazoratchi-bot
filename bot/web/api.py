@@ -227,8 +227,17 @@ async def admin_groups(request: web.Request) -> web.Response:
         actives = [test_brief(a) | {"submitted": len(await db.list_submissions(a.id))}
                    for a in await db.active_tests(g.id)]
         out.append({"id": g.id, "name": g.name, "code": g.code, "members": g.member_count, "actives": actives})
-    open_appeals = len(await db.open_appeals(None if request[R_SUPER] else request[R_USER].id))
-    return web.json_response({"groups": out, "appeals_open": open_appeals})
+    scope = None if request[R_SUPER] else request[R_USER].id
+    open_appeals = len(await db.open_appeals(scope))
+    names = {g.id: g.name for g in groups}
+    upcoming = [test_brief(t) | {"group": names.get(t.group_id, "")} for t in await db.upcoming_tests(scope)]
+    return web.json_response({"groups": out, "appeals_open": open_appeals, "upcoming": upcoming})
+
+
+@admin_only
+async def delete_upcoming(request: web.Request) -> web.Response:
+    n = await request.app[K_DB].delete_upcoming(None if request[R_SUPER] else request[R_USER].id)
+    return web.json_response({"deleted": n})
 
 
 @admin_only
@@ -298,6 +307,7 @@ def create_app(db: Database, bot: Bot, cfg: Config) -> web.Application:
     app.router.add_post(r"/api/tests/{test_id:\d+}/submit", submit_test)
     app.router.add_get(r"/api/groups/{group_id:\d+}/rating", rating)
     app.router.add_get("/api/admin/groups", admin_groups)
+    app.router.add_post("/api/admin/upcoming/delete", delete_upcoming)
     app.router.add_get(r"/api/admin/groups/{group_id:\d+}", admin_group)
     app.router.add_get(r"/api/admin/tests/{test_id:\d+}", admin_test)
     from . import admin_api

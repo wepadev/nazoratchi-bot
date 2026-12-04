@@ -80,10 +80,58 @@ async def show_test(call: CallbackQuery, db: Database, t: Test) -> None:
 async def tests_list_text(db: Database, group_id: int) -> str:
     g = await db.get_group(group_id)
     return (f"📝 <b>{escape(g.name)}</b> — testlar\n\n"
-            "🟢 faol · ⏳ navbatda · 📄 qoralama · ✅ yakunlangan\n"
+            "🟢 faol · ⏰ rejalashtirilgan · ⏳ navbatda · 📄 qoralama · ✅ yakunlangan\n"
             "Bir vaqtda bir nechta test faol bo'lishi mumkin; muddatsiz testlar siz yakunlamaguningizcha turadi.\n\n"
             "⚡️ Tez yaratish — botga bitta xabar: <code>+Nomi*abcdabcd...</code>\n"
             "(PDF yoki rasmni shu matnni izoh qilib yuborsangiz, fayl ham qo'shiladi)")
+
+
+# ---------- barcha rejalashtirilgan testlar (guruhlar bo'yicha) ----------
+
+async def upcoming_view(db: Database, user: User, is_super: bool):
+    tests = await db.upcoming_tests(None if is_super else user.id)
+    if not tests:
+        return "🗓 Rejalashtirilgan yoki navbatdagi test yo'q.", None
+    groups = {g.id: g.name for g in await db.list_groups(None if is_super else user.id)}
+    lines = [f"🗓 <b>Rejalashtirilgan testlar</b> — {len(tests)} ta", ""]
+    for t in tests[:40]:
+        when = (f"{fmt(t.publish_at)} da chiqadi" if t.status == "scheduled" and t.publish_at
+                else "oldingi test yakunlangach chiqadi")
+        lines.append(f"{kb.STATUS_ICON[t.status]} <b>{escape(t.title)}</b> · {escape(groups.get(t.group_id, ''))}\n"
+                     f"     {when}")
+    lines += ["", "Testni bosib ochsangiz — vaqtini o'zgartirish, hozir nashr qilish yoki o'chirish mumkin."]
+    return "\n".join(lines)[:4000], kb.upcoming_kb(tests)
+
+
+@router.message(F.text == T.BTN_UPCOMING)
+async def upcoming(message: Message, state: FSMContext, db: Database, user: User, is_super: bool):
+    await state.clear()
+    text, markup = await upcoming_view(db, user, is_super)
+    await message.answer(text, reply_markup=markup)
+
+
+@router.callback_query(kb.UpcomingCb.filter(F.action == "list"))
+async def upcoming_back(call: CallbackQuery, db: Database, user: User, is_super: bool):
+    await call.answer()
+    text, markup = await upcoming_view(db, user, is_super)
+    await call.message.edit_text(text, reply_markup=markup)
+
+
+@router.callback_query(kb.UpcomingCb.filter(F.action == "delall"))
+async def upcoming_delall(call: CallbackQuery, db: Database, user: User, is_super: bool):
+    n = len(await db.upcoming_tests(None if is_super else user.id))
+    await call.answer()
+    await call.message.edit_text(
+        f"🗑 Barcha {n} ta rejalashtirilgan va navbatdagi testni o'chirasizmi? Buni qaytarib bo'lmaydi.",
+        reply_markup=kb.confirm_kb(("Ha, hammasini o'chirish", kb.UpcomingCb(action="delall_ok")),
+                                   ("Yo'q", kb.UpcomingCb(action="list"))))
+
+
+@router.callback_query(kb.UpcomingCb.filter(F.action == "delall_ok"))
+async def upcoming_delall_ok(call: CallbackQuery, db: Database, user: User, is_super: bool):
+    n = await db.delete_upcoming(None if is_super else user.id)
+    await call.answer(f"{n} ta test o'chirildi")
+    await call.message.edit_text(f"✅ {n} ta rejalashtirilgan test o'chirildi.")
 
 
 @router.callback_query(kb.GroupCb.filter(F.action == "tests"))
